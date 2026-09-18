@@ -13,6 +13,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Account> Accounts { get; set; } = null!;
     public DbSet<Transaction> Transactions { get; set; } = null!;
 
+    public DbSet<ImportBatch> ImportBatches { get; set; } = null!;
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
@@ -48,6 +49,15 @@ public class ApplicationDbContext : DbContext
         {
             category.Property(c => c.Name).HasColumnName("Category").HasMaxLength(100);
         });
+        modelBuilder.Entity<Transaction>()
+    .HasOne<ImportBatch>()
+    .WithMany()
+    .HasForeignKey(t => t.ImportBatchId)
+    .OnDelete(DeleteBehavior.Restrict);
+    
+        modelBuilder.Entity<Transaction>()
+    .HasIndex(t => new{t.AccountId, t.RowHash})
+    .IsUnique();
 
         modelBuilder.Entity<Transaction>()
     .HasOne<Account>()

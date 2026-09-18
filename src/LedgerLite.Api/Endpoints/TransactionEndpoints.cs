@@ -115,6 +115,7 @@ public static class TransactionEndpoints
                 {
                     Id = transaction.Id,
                     AccountId = transaction.AccountId,
+                    ImportBatchId = transaction.ImportBatchId,
                     Type = transaction.Type.ToString(),
                     Amount = transaction.Amount.Amount,
                     Currency = transaction.Amount.Currency,
@@ -154,6 +155,7 @@ var transactions = await query
     {
         Id = t.Id,
         AccountId = t.AccountId,
+        ImportBatchId = t.ImportBatchId,
         Type = t.Type.ToString(),
         Amount = t.Amount.Amount,
         Currency = t.Amount.Currency,
@@ -171,11 +173,13 @@ public record TransactionResponse
 {
     public Guid Id { get; init; }
     public Guid AccountId { get; init; }
+    public Guid? ImportBatchId { get; init; }
     public string Type { get; init; } = string.Empty;
     public decimal Amount { get; init; }
     public string Currency { get; init; } = string.Empty;
     public string Category { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
     public DateTimeOffset Timestamp { get; init; }
+
 }
 

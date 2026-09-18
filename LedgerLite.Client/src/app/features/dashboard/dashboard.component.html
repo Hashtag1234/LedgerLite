@@ -12,6 +12,13 @@
     </div>
   </section>
 
+  @if (importStatusService.latestStatus(); as status) {
+    <div>
+      Import {{ status.importBatchId }}: {{ status.status }}
+      ({{ status.processedRows }}/{{ status.totalRows }})
+    </div>
+  }
+
   <div class="summary">
     <div class="card income">
       <div class="label">Income</div>

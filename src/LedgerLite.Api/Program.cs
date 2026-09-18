@@ -4,6 +4,7 @@ using LedgerLite.Api.Data;
 using LedgerLite.Api.Middleware;
 using LedgerLite.Api.Validation;
 using LedgerLite.Api.Endpoints;
+using LedgerLite.Api.Imports;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +17,9 @@ Log.Logger = new LoggerConfiguration()
     .CreateLogger();
 
 builder.Host.UseSerilog();
-
+builder.Services.AddSingleton<ImportQueue>();
+builder.Services.AddHostedService<ImportProcessorService>();
+builder.Services.AddSignalR();
 // Add services to the container.
 builder.Services.AddOpenApi();
 
@@ -49,7 +52,8 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins("http://localhost:4200")
               .AllowAnyMethod()
-              .AllowAnyHeader();
+              .AllowAnyHeader()
+              .AllowCredentials();
     });
 });
 
@@ -80,6 +84,8 @@ app.UseCors("AngularDev");
 // WHY: Map all endpoints for the domain.
 app.MapTransactionEndpoints();
 app.MapAccountEndpoints();
+app.MapImportEndpoints();
+app.MapHub<ImportStatusHub>("/import-status");
 
 // WHY: Health check endpoint for monitoring and orchestrators.
 app.MapHealthChecks("/health");

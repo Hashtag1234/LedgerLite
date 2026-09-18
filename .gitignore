@@ -3,3 +3,21 @@
 
 # Optional: keep any nested agent files out of Git as well
 .agents/**         x
+*.db
+*.db-shm
+*.db-wal
+.bash_profile
+.bashrc
+.gitconfig
+.profile
+.zprofile
+.zshrc
+.idea/
+.vscode/
+.mcp.json
+.ripgreprc
+bin/
+obj/
+*.db
+*.db-shm
+*.db-wal

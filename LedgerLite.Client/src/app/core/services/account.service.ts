@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, Observable, of, tap } from 'rxjs';
+import { ImportStatusService } from './ImportStatus.service';
 
 export interface Account {
   id: string;
@@ -32,6 +33,7 @@ export class AccountService {
 
   private readonly _accounts = signal<Account[]>([]);
   readonly accounts = this._accounts.asReadonly();
+  constructor(private importStatusService: ImportStatusService) {}
 
 
   list(): Observable<Account[]> {
