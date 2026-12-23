@@ -7,8 +7,8 @@ using LedgerLite.Domain.Transactions;
 
 namespace LedgerLite.Api.Data;
 
-// WHY: DbContext wraps the EF Core mapping and lifecycle. In Phase 1, we use SQLite;
-// Phase 5 will replace it with Azure SQL without changing domain code.
+// WHY: DbContext wraps the EF Core mapping and lifecycle. LedgerLite uses SQLite
+// for a self-contained local learning environment.
 public class ApplicationDbContext : DbContext
 {
     public DbSet<Account> Accounts { get; set; } = null!;

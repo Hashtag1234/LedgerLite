@@ -75,7 +75,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
 });
 
-// WHY: DbContext uses SQLite in Phase 1. Phase 5 will switch to Azure SQL via configuration.
+// WHY: DbContext uses SQLite for the local LedgerLite learning environment.
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(
         builder.Configuration.GetConnectionString("DefaultConnection") ??
