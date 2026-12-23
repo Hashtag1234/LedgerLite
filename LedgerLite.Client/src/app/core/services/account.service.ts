@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, Observable, of, tap } from 'rxjs';
-import { ImportStatusService } from './ImportStatus.service';
+import { API_BASE } from '../config/api.config';
 
 export interface Account {
   id: string;
@@ -25,15 +25,12 @@ export interface CreateAccountRequest {
   currency?: string;
 }
 
-const API_BASE = 'http://localhost:5265/api/v1';
-
 @Injectable({ providedIn: 'root' })
 export class AccountService {
   private readonly http = inject(HttpClient);
 
   private readonly _accounts = signal<Account[]>([]);
   readonly accounts = this._accounts.asReadonly();
-  constructor(private importStatusService: ImportStatusService) {}
 
 
   list(): Observable<Account[]> {

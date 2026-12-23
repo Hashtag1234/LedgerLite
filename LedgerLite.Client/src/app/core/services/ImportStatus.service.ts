@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
+import { AuthService } from './auth.service';
 
 export interface ImportStatusUpdate {
   importBatchId: string;
@@ -16,10 +17,13 @@ export class ImportStatusService {
 
   private readonly connection: signalR.HubConnection;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly authService = inject(AuthService);
 
   constructor() {
     this.connection = new signalR.HubConnectionBuilder()
-      .withUrl('http://localhost:5265/import-status')
+      .withUrl('http://localhost:5265/import-status', {
+        accessTokenFactory: () => this.authService.getAccessToken() ?? ''
+      })
       .withAutomaticReconnect()
       .build();
 

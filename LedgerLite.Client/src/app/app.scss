@@ -56,6 +56,15 @@
   padding: 0.5rem 0.75rem;
 }
 
+.app-shell__logout {
+  border: 1px solid #475569;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #f8fafc;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
 .app-shell__content {
   min-height: calc(100vh - 72px);
   padding: 1.5rem;

@@ -14,7 +14,8 @@ public static class AccountEndpoints
     public static void MapAccountEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/accounts")
-            .WithName("Accounts");
+            .WithName("Accounts")
+            .RequireAuthorization();
 
         group.MapPost("/", CreateAccount)
             .WithName("CreateAccount")

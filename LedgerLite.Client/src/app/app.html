@@ -1,4 +1,4 @@
-<nav class="app-shell__nav">
+<nav class="app-shell__nav" *ngIf="isAuthenticated()">
   <div class="app-shell__brand">LedgerLite</div>
   <ul class="app-shell__links">
     <li><a routerLink="/dashboard" routerLinkActive="active">Dashboard</a></li>
@@ -14,6 +14,7 @@
       </option>
     </select>
   </div>
+  <button type="button" class="app-shell__logout" (click)="onLogout()">Logout</button>
 </nav>
 <main class="app-shell__content">
   <router-outlet />

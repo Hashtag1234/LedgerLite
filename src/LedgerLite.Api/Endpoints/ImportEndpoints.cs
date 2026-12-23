@@ -1,11 +1,11 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using LedgerLite.Api.Data;
 using LedgerLite.Api.Imports;
 using LedgerLite.Domain.Common;
-using LedgerLite.Domain.Enum;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using LedgerLite.Api.Telemetry;
 
 namespace LedgerLite.Api.Endpoints;
 
@@ -14,7 +14,8 @@ public static class ImportEndpoints
     public static void MapImportEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/imports")
-            .WithName("Imports");
+            .WithName("Imports")
+            .RequireAuthorization();
 
         group.MapPost("", CreateImport)
             .WithName("CreateImport")
@@ -93,9 +94,29 @@ public static class ImportEndpoints
 
             var batch = new ImportBatch(Guid.NewGuid(), fileHash, file.FileName, totalRows);
 
-            dbContext.ImportBatches.Add(batch);
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await queue.Writer.WriteAsync(new ImportJob(batch.Id, temporaryFilePath), cancellationToken);
+            using var enqueueActivity = LedgerLiteTelemetry.Source.StartActivity(
+                "ImportBatch.Enqueue",
+                ActivityKind.Producer);
+            enqueueActivity?.SetTag("ledgerlite.import.batch_id", batch.Id);
+            enqueueActivity?.SetTag("ledgerlite.import.total_rows", totalRows);
+
+            var job = new ImportJob(
+                batch.Id,
+                temporaryFilePath,
+                enqueueActivity?.Context ?? default);
+
+            try
+            {
+                dbContext.ImportBatches.Add(batch);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await queue.Writer.WriteAsync(job, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                enqueueActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                enqueueActivity?.AddException(ex);
+                throw;
+            }
 
             return TypedResults.Accepted(
                 $"/api/imports/{batch.Id}",

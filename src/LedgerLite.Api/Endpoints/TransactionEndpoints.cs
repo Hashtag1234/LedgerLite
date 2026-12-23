@@ -16,7 +16,8 @@ public static class TransactionEndpoints
     public static void MapTransactionEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/v1/transactions")
-            .WithName("Transactions");
+            .WithName("Transactions")
+            .RequireAuthorization();
 
         // WHY: Use MapPost with request/response types for automatic OpenAPI generation.
         group.MapPost("/", CreateTransaction)

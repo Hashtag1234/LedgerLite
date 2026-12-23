@@ -1,12 +1,20 @@
 using FluentValidation;
 using Serilog;
+using LedgerLite.Api.Auth;
 using LedgerLite.Api.Data;
 using LedgerLite.Api.Middleware;
 using LedgerLite.Api.Validation;
 using LedgerLite.Api.Endpoints;
 using LedgerLite.Api.Imports;
 using Microsoft.EntityFrameworkCore;
-
+using LedgerLite.Api.Telemetry;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 
 // WHY: Serilog replaces default logging with structured JSON output, enabling
@@ -20,6 +28,45 @@ builder.Host.UseSerilog();
 builder.Services.AddSingleton<ImportQueue>();
 builder.Services.AddHostedService<ImportProcessorService>();
 builder.Services.AddSignalR();
+
+var authOptions = builder.Configuration
+    .GetSection(AuthOptions.SectionName)
+    .Get<AuthOptions>() ?? throw new InvalidOperationException("JWT configuration is missing.");
+
+if (string.IsNullOrWhiteSpace(authOptions.SigningKey) ||
+    authOptions.SigningKey.Length < 32 ||
+    string.IsNullOrWhiteSpace(authOptions.Issuer) ||
+    string.IsNullOrWhiteSpace(authOptions.Audience) ||
+    authOptions.ExpiryMinutes <= 0)
+{
+    throw new InvalidOperationException("JWT configuration is incomplete.");
+}
+
+builder.Services.Configure<AuthOptions>(
+    builder.Configuration.GetSection(AuthOptions.SectionName));
+builder.Services.AddSingleton<PasswordHasher<AppUser>>();
+builder.Services.AddSingleton<TokenService>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.RequireHttpsMetadata = builder.Environment.IsProduction();
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = authOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = authOptions.Audience,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(authOptions.SigningKey)),
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            ClockSkew = TimeSpan.Zero,
+            NameClaimType = JwtRegisteredClaimNames.Sub
+        };
+    });
+builder.Services.AddAuthorization();
 // Add services to the container.
 builder.Services.AddOpenApi();
 
@@ -56,6 +103,13 @@ builder.Services.AddCors(options =>
               .AllowCredentials();
     });
 });
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(r => r.AddService(LedgerLiteTelemetry.ServiceName))
+    .WithTracing(tracing => tracing
+        .AddSource(LedgerLiteTelemetry.ServiceName)
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddOtlpExporter());
 
 var app = builder.Build();
 
@@ -65,7 +119,7 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
 }
 
-// Configure the HTTP request pipeline.10
+// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -78,19 +132,22 @@ app.UseMiddleware<CorrelationIdMiddleware>();
 
 app.UseHttpsRedirection();
 
-// WHY: In Phase 1, we skip database seeding and migrations.
-// Phase 1.5 will add EF Core migrations and proper schema management.
+// WHY: Apply EF Core migrations at startup so the SQLite schema is ready.
 app.UseCors("AngularDev");
+app.UseAuthentication();
+app.UseAuthorization();
 // WHY: Map all endpoints for the domain.
 app.MapTransactionEndpoints();
 app.MapAccountEndpoints();
 app.MapImportEndpoints();
-app.MapHub<ImportStatusHub>("/import-status");
+app.MapAuthEndpoints();
+app.MapHub<ImportStatusHub>("/import-status")
+    .RequireAuthorization();
 
 // WHY: Health check endpoint for monitoring and orchestrators.
 app.MapHealthChecks("/health");
 
-Log.Information("Starting LedgerLite API (Phase 1)...");
+Log.Information("Starting LedgerLite API...");
 
 try
 {

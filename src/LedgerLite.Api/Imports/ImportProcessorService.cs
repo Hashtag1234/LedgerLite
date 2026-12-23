@@ -1,12 +1,13 @@
 using System.Globalization;
+using System.Diagnostics;
 using System.Text;
 using LedgerLite.Api.Data;
+using LedgerLite.Api.Telemetry;
 using LedgerLite.Domain.Common;
 using LedgerLite.Domain.Enum;
 using LedgerLite.Domain.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
-
 
 namespace LedgerLite.Api.Imports;
 
@@ -36,17 +37,23 @@ public class ImportProcessorService : BackgroundService
     {
         await foreach (var job in _queue.Reader.ReadAllAsync(stoppingToken))
         {
-            // WHY: new DI scope per job — DbContext is scoped, and BackgroundService itself
-            // is a singleton, so it can't hold a scoped DbContext directly.
+            using var activity = LedgerLiteTelemetry.Source.StartActivity(
+                "ImportBatch.Process",
+                ActivityKind.Consumer,
+                parentContext: job.ParentContext);
+            activity?.SetTag("ledgerlite.import.batch_id", job.ImportBatchId);
+
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 
             try
             {
-                await ProcessImportAsync(db, job, stoppingToken);
+                await ProcessImportAsync(db, job, activity, stoppingToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+                activity?.AddException(ex);
                 _logger.LogError(ex, "Import batch {BatchId} failed", job.ImportBatchId);
             }
             finally
@@ -57,13 +64,20 @@ public class ImportProcessorService : BackgroundService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Could not delete import file {FilePath}", job.FilePath);
+                    _logger.LogWarning(
+                        ex,
+                        "Could not delete import file {FilePath}",
+                        job.FilePath);
                 }
             }
         }
     }
 
-    private async Task ProcessImportAsync(ApplicationDbContext db, ImportJob job, CancellationToken ct)
+    private async Task ProcessImportAsync(
+        ApplicationDbContext db,
+        ImportJob job,
+        Activity? activity,
+        CancellationToken ct)
     {
         var batch = await db.ImportBatches
             .SingleOrDefaultAsync(importBatch => importBatch.Id == job.ImportBatchId, ct)
@@ -116,6 +130,7 @@ public class ImportProcessorService : BackgroundService
 
             batch.SetProcessedRows(processedCount);
             batch.MarkCompleted();
+            activity?.SetTag("ledgerlite.import.rows_processed", processedCount);
             await db.SaveChangesAsync(ct);
             await PublishStatusAsync(batch, ct);
         }
@@ -127,22 +142,44 @@ public class ImportProcessorService : BackgroundService
             }
 
             batch.MarkFailed(ex.Message);
+            activity?.SetStatus(ActivityStatusCode.Error, "import failed");
+            activity?.AddException(ex);
             await db.SaveChangesAsync(ct);
             await PublishStatusAsync(batch, ct);
             _logger.LogError(ex, "Import batch {BatchId} failed", batch.Id);
         }
     }
 
-    private Task PublishStatusAsync(ImportBatch batch, CancellationToken ct)
+    private async Task PublishStatusAsync(
+        ImportBatch batch,
+        CancellationToken ct)
     {
-        return _hubContext.Clients.All.ImportStatusChanged(
-            new ImportStatusUpdate(
-                batch.Id,
-                batch.Status.ToString(),
-                batch.ProcessedRows,
-                batch.TotalRows,
-                batch.ErrorMessage,
-                batch.CompletedAt));
+        using var activity = LedgerLiteTelemetry.Source.StartActivity(
+            "ImportBatch.PublishStatus",
+            ActivityKind.Producer);
+        activity?.SetTag("ledgerlite.import.batch_id", batch.Id);
+        activity?.SetTag("ledgerlite.import.status", batch.Status.ToString());
+
+        try
+        {
+            await _hubContext.Clients.All.ImportStatusChanged(
+                new ImportStatusUpdate(
+                    batch.Id,
+                    batch.Status.ToString(),
+                    batch.ProcessedRows,
+                    batch.TotalRows,
+                    batch.ErrorMessage,
+                    batch.CompletedAt));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            activity?.AddException(ex);
+            _logger.LogWarning(
+                ex,
+                "Failed to publish status for import batch {BatchId}",
+                batch.Id);
+        }
     }
 
     private static bool HasExpectedHeader(string header)

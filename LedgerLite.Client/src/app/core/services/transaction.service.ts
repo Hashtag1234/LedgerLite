@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { effect } from '@angular/core';
 import { AccountContextService } from './account-context.service';
+import { API_BASE } from '../config/api.config';
 
 export interface Transaction {
   id: string;
@@ -23,8 +24,6 @@ export interface CreateTransactionRequest {
   category: string;
   description: string;
 }
-
-const API_BASE = 'http://localhost:5265/api/v1';
 
 @Injectable({ providedIn: 'root' })
 export class TransactionService {

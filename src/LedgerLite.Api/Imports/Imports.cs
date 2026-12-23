@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Threading.Channels;
 
 namespace LedgerLite.Api.Imports;
@@ -15,5 +16,7 @@ public class ImportQueue
     public ChannelWriter<ImportJob> Writer => _channel.Writer;
     public ChannelReader<ImportJob> Reader => _channel.Reader;
 }
-
-public record ImportJob(Guid ImportBatchId, string FilePath);
+public record ImportJob(
+    Guid ImportBatchId,
+    string FilePath,
+    ActivityContext ParentContext);
