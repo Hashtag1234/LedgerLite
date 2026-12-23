@@ -1,0 +1,40 @@
+name: ledgerlite
+
+services:
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.9.0
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+
+  api:
+    build:
+      context: ..
+      dockerfile: src/LedgerLite.Api/Dockerfile
+    ports:
+      - "5265:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Data Source=/app/data/ledgerlite.db
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-LedgerLite-Development-Signing-Key-2026-Change-Me}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+    volumes:
+      - ledgerlite-data:/app/data
+    depends_on:
+      - jaeger
+
+  client:
+    build:
+      context: ..
+      dockerfile: LedgerLite.Client/Dockerfile
+    ports:
+      - "4200:80"
+    depends_on:
+      - api
+
+volumes:
+  ledgerlite-data:

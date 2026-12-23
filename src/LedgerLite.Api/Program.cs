@@ -77,7 +77,9 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 // WHY: DbContext uses SQLite in Phase 1. Phase 5 will switch to Azure SQL via configuration.
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlite("Data Source=ledgerlite.db")
+    options.UseSqlite(
+        builder.Configuration.GetConnectionString("DefaultConnection") ??
+        "Data Source=ledgerlite.db")
 );
 
 // WHY: FluentValidation integrates validators with DI.

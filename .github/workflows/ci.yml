@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: LedgerLite.Client/package-lock.json
+
+      - name: Restore .NET
+        run: dotnet restore LedgerLite.slnx
+
+      - name: Build .NET
+        run: dotnet build LedgerLite.slnx --no-restore
+
+      - name: Install Angular dependencies
+        run: npm --prefix LedgerLite.Client ci
+
+      - name: Build Angular
+        run: npm --prefix LedgerLite.Client run build
+
+      - name: Validate Docker Compose
+        run: docker compose -f src/docker-compose.yml config --quiet
+
+      - name: Build Docker images
+        run: docker compose -f src/docker-compose.yml build api client
